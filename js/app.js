@@ -11,6 +11,58 @@
   let saveDebounceTimer = null;
   let activeGameDirty = false;
   let currentEditingGameSnapshot = null;
+  let calculatedGameId = null;
+  let calculatedSignature = null;
+  let prizeManualMode = false;
+  let prizeManualRound = null;
+
+  function gameScoreSignature(game) {
+    if (!game) return "";
+    return JSON.stringify({
+      id: game.id,
+      rounds: game.rounds,
+      team1: game.team1,
+      team2: game.team2,
+      s1: game.s1,
+      s2: game.s2,
+      prizes: game.prizes,
+    });
+  }
+
+  function isGameCalculated(game) {
+    return Boolean(game && calculatedGameId === game.id && calculatedSignature === gameScoreSignature(game));
+  }
+
+  function clearCalculated() {
+    calculatedGameId = null;
+    calculatedSignature = null;
+  }
+
+  function resetPrizeManualMode() {
+    prizeManualMode = false;
+    prizeManualRound = null;
+  }
+
+  function getLastScoredRoundInfo(game) {
+    if (!game) return { round: 1, hasAny: false };
+    for (let i = game.rounds - 1; i >= 0; i--) {
+      if (game.s1[i] !== null || game.s2[i] !== null) {
+        return { round: i + 1, hasAny: true };
+      }
+    }
+    return { round: 1, hasAny: false };
+  }
+
+  function getLastScoredRound(game) {
+    return getLastScoredRoundInfo(game).round;
+  }
+
+  function getPrizeTargetRound(game) {
+    const maxR = Math.max(1, game?.rounds || 1);
+    if (!prizeManualMode) return getLastScoredRound(game);
+    const val = prizeManualRound !== null ? prizeManualRound : getLastScoredRound(game);
+    return Math.max(1, Math.min(maxR, val));
+  }
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
   function esc(val) {
@@ -469,6 +521,10 @@
       el.textContent = "No rounds yet";
       return;
     }
+    if (!isGameCalculated(game)) {
+      el.textContent = `${gs.playedRounds}/${game.rounds} rds · tap Calculate`;
+      return;
+    }
     el.innerHTML = `<span class="t1">${fmtNum(gs.net1)}</span> &ndash; <span class="t2">${fmtNum(gs.net2)}</span> · ${gs.playedRounds}/${game.rounds} rds`;
   }
 
@@ -503,6 +559,12 @@
     else game.s2[i] = parsed.value;
     currentEditingGameSnapshot = game;
     updateLiveTotalsBadge(game);
+    renderPrizeControls(game);
+    updatePrizeAddButtons(game);
+    if (!isGameCalculated(game)) {
+      renderResult(game);
+      if (currentTab === "graphs") renderActiveCharts(game);
+    }
     scheduleActiveGameSave();
   }
 
@@ -516,18 +578,95 @@
       inputEl.value = fallback === null ? "" : String(fallback);
     }
     await flushActiveGameSave();
+    updateLiveTotalsBadge(game);
+    renderPrizeControls(game);
+    updatePrizeAddButtons(game);
     renderResult(game);
+    if (currentTab === "graphs") renderActiveCharts(game);
   }
 
   // ─── Prizes ───────────────────────────────────────────────────────────────
+  function renderPrizeControls(game) {
+    const g = game || getGame();
+    if (!g) return;
+    const toggle = document.getElementById("prizeManualToggle");
+    const autoBadge = document.getElementById("prizeAutoTarget");
+    const picker = document.getElementById("prizeManualPicker");
+    const input = document.getElementById("prizeManualRoundInput");
+    const info = getLastScoredRoundInfo(g);
+    const maxR = Math.max(1, g.rounds || 1);
+
+    if (prizeManualRound === null) {
+      prizeManualRound = info.round;
+    } else {
+      prizeManualRound = Math.max(1, Math.min(maxR, prizeManualRound));
+    }
+
+    if (toggle) toggle.checked = prizeManualMode;
+    if (autoBadge) {
+      autoBadge.classList.toggle("is-hidden", prizeManualMode);
+      autoBadge.textContent = info.hasAny ? `Auto → Round ${info.round}` : "Auto → Round 1 (no scores yet)";
+    }
+    if (picker) {
+      picker.classList.toggle("is-hidden", !prizeManualMode);
+    }
+    if (input) {
+      input.max = String(maxR);
+      if (document.activeElement !== input) {
+        input.value = String(prizeManualRound);
+      }
+    }
+  }
+
+  function updatePrizeAddButtons(game) {
+    const g = game || getGame();
+    if (!g) return;
+    const targetR = getPrizeTargetRound(g);
+    document.querySelectorAll(".prize-add-btn").forEach((btn) => {
+      btn.textContent = `+ Add (R${targetR})`;
+    });
+  }
+
+  function togglePrizeManualMode(enabled) {
+    prizeManualMode = Boolean(enabled);
+    const game = getGame();
+    if (prizeManualMode && game) {
+      prizeManualRound = getLastScoredRound(game);
+    }
+    renderPrizes(game);
+  }
+
+  function setPrizeManualRound(raw) {
+    const game = getGame();
+    if (!game) return;
+    const maxR = Math.max(1, game.rounds || 1);
+    const parsed = parseInt(raw, 10);
+    if (Number.isNaN(parsed)) return;
+    prizeManualRound = Math.max(1, Math.min(maxR, parsed));
+    updatePrizeAddButtons(game);
+  }
+
+  function stepPrizeManualRound(delta) {
+    const game = getGame();
+    if (!game) return;
+    const maxR = Math.max(1, game.rounds || 1);
+    const base = prizeManualRound !== null ? prizeManualRound : getLastScoredRound(game);
+    prizeManualRound = Math.max(1, Math.min(maxR, base + delta));
+    const input = document.getElementById("prizeManualRoundInput");
+    if (input) input.value = String(prizeManualRound);
+    updatePrizeAddButtons(game);
+  }
+
   function renderPrizes(game) {
     const container = document.getElementById("prizeSection");
-    if (!container) return;
+    if (!container || !game) return;
+    renderPrizeControls(game);
     container.innerHTML = renderPrizeTeamHtml(game, 1) + renderPrizeTeamHtml(game, 2);
   }
 
   function renderPrizeTeamHtml(game, team) {
     const name = team === 1 ? game.team1 : game.team2;
+    const targetR = getPrizeTargetRound(game);
     const list = game.prizes.filter((p) => p.team === team).sort((a, b) => a.round - b.round);
     const total = list.reduce((a, p) => a + p.pts, 0);
     const items =
@@ -552,7 +691,7 @@
           <div class="prize-team-name">${esc(name)}</div>
           <div class="prize-meta">${list.length} prize(s) &mdash; total &minus;${total} pts</div>
         </div>
-        <button type="button" class="btn btn-accent btn-sm" onclick="addPrize(${team})">+ Add</button>
+        <button type="button" class="btn btn-accent btn-sm prize-add-btn" onclick="addPrize(${team})">+ Add (R${targetR})</button>
       </div>
       <div class="prize-list">${items}</div>
     </div>`;
@@ -562,31 +701,18 @@
     await flushActiveGameSave();
     const game = getGame();
     if (!game) return;
-    let defRound = 1;
-    for (let i = game.rounds - 1; i >= 0; i--) {
-      if (game.s1[i] !== null || game.s2[i] !== null) {
-        defRound = i + 1;
-        break;
+    const maxR = Math.max(1, game.rounds || 1);
+    let r;
+    if (prizeManualMode) {
+      const inputVal = parseInt(document.getElementById("prizeManualRoundInput")?.value, 10);
+      if (Number.isNaN(inputVal) || inputVal < 1 || inputVal > maxR) {
+        showToast(`Enter a round between 1 and ${maxR}`);
+        return;
       }
-    }
-    const teamName = team === 1 ? game.team1 : game.team2;
-    const rStr = await modal({
-      title: `Add prize — ${teamName}`,
-      body: `Which round should this −100 prize apply to? (1–${game.rounds})`,
-      withInput: true,
-      inputValue: String(defRound),
-      confirmText: "Add prize",
-    });
-    if (rStr === null) return;
-    const r = parseInt(rStr, 10);
-    if (Number.isNaN(r) || r < 1 || r > game.rounds) {
-      await modal({
-        title: "Invalid round",
-        body: `Please enter a round number between 1 and ${game.rounds}.`,
-        alertOnly: true,
-        confirmText: "Got it",
-      });
-      return;
+      r = inputVal;
+      prizeManualRound = r;
+    } else {
+      r = getLastScoredRound(game);
     }
 
     await withPinGuard(async () => {
@@ -598,7 +724,7 @@
       activeGameDirty = false;
       await window.ScoreDB.saveActiveGame(next);
       renderAll({ preserveFocus: false });
-      showToast(`Prize added — round ${r}`);
+      showToast(`Prize added — Round ${r} (−100)`);
     });
   }
 
@@ -734,9 +860,17 @@
     const gs = calc.computeGameStats(game);
     const wb = document.getElementById("winnerBanner");
     const body = document.getElementById("resultBody");
-    if (gs.playedRounds === 0) {
+    if (!isGameCalculated(game)) {
       wb.classList.remove("show");
-      body.innerHTML = `<div class="result-empty"><span class="glyph">♥</span>Enter round scores to see the breakdown.</div>`;
+      if (gs.playedRounds === 0) {
+        body.innerHTML = `<div class="result-empty"><span class="glyph">♥</span>Enter round scores and tap Calculate to see the result.</div>`;
+      } else {
+        const msg =
+          calculatedGameId === game.id
+            ? "Scores updated — tap Calculate to view the result."
+            : `${gs.playedRounds} round(s) entered — tap Calculate to view the result.`;
+        body.innerHTML = `<div class="result-empty"><span class="glyph">♥</span><p>${esc(msg)}</p><button type="button" class="btn btn-accent btn-sm" style="margin-top:12px" onclick="calculateResult(true)">&#9654; Calculate</button></div>`;
+      }
       return;
     }
 
@@ -792,17 +926,53 @@
       </div>`;
   }
 
-  async function calculateResult() {
+  async function calculateResult(stayOnTab = false) {
     await flushActiveGameSave();
     const game = getGame();
-    if (game) renderResult(game);
-    switchTab("result");
+    if (!game) return;
+    if (calc.computeGameStats(game).playedRounds === 0) {
+      showToast("Enter at least one round score first");
+      if (!stayOnTab) switchTab("result");
+      return;
+    }
+    calculatedGameId = game.id;
+    calculatedSignature = gameScoreSignature(game);
+    updateLiveTotalsBadge(game);
+    renderResult(game);
+    if (stayOnTab) {
+      if (currentTab === "graphs") renderActiveCharts(game);
+    } else {
+      switchTab("result");
+    }
   }
 
   // ─── Graphs (Browser Canvas) ──────────────────────────────────────────────
   function renderActiveCharts(game) {
     const g = game || getGame();
     if (!g) return;
+    const waitingEl = document.getElementById("graphsWaiting");
+    const contentEl = document.getElementById("graphsContent");
+    const waitingTextEl = document.getElementById("graphsWaitingText");
+    const gs = calc.computeGameStats(g);
+
+    if (!isGameCalculated(g) || gs.playedRounds === 0) {
+      if (waitingEl) waitingEl.classList.remove("is-hidden");
+      if (contentEl) contentEl.classList.add("is-hidden");
+      if (waitingTextEl) {
+        if (gs.playedRounds === 0) {
+          waitingTextEl.textContent = "Enter round scores and tap Calculate to generate graphs.";
+        } else if (calculatedGameId === g.id) {
+          waitingTextEl.textContent = "Scores updated — tap Calculate to regenerate graphs.";
+        } else {
+          waitingTextEl.textContent = "Tap Calculate first to generate graphs for this game.";
+        }
+      }
+      return;
+    }
+
+    if (waitingEl) waitingEl.classList.add("is-hidden");
+    if (contentEl) contentEl.classList.remove("is-hidden");
+
     window.ScoreCharts.renderAnaliz(document.getElementById("analizCanvas"), {
       team1: g.team1,
       team2: g.team2,
@@ -819,6 +989,10 @@
 
   function downloadActiveChart(type) {
     const game = getGame();
+    if (!isGameCalculated(game)) {
+      showToast("Tap Calculate first to generate graphs");
+      return;
+    }
     const title = (game?.title || "game").replace(/\s+/g, "_");
     const canvas = document.getElementById(type === "fark" ? "farkCanvas" : "analizCanvas");
     window.ScoreCharts.downloadCanvas(canvas, `${title}_${type}.png`);
@@ -1324,6 +1498,8 @@
       document.getElementById("reopenArchiveBtn").onclick = async () => {
         await withPinGuard(async () => {
           activeGameDirty = false;
+          clearCalculated();
+          resetPrizeManualMode();
           await window.ScoreDB.reopenGame(gameId, "archive_current");
           closeRichModal();
           switchTab("scores");
@@ -1333,6 +1509,8 @@
       document.getElementById("reopenDiscardBtn").onclick = async () => {
         await withPinGuard(async () => {
           activeGameDirty = false;
+          clearCalculated();
+          resetPrizeManualMode();
           await window.ScoreDB.reopenGame(gameId, "discard_current");
           closeRichModal();
           switchTab("scores");
@@ -1351,6 +1529,8 @@
     if (!ok) return;
     await withPinGuard(async () => {
       activeGameDirty = false;
+      clearCalculated();
+      resetPrizeManualMode();
       await window.ScoreDB.reopenGame(gameId, mode);
       closeRichModal();
       switchTab("scores");
@@ -1394,6 +1574,8 @@
       const note = document.getElementById("finishNoteInput").value || "";
       await withPinGuard(async () => {
         activeGameDirty = false;
+        clearCalculated();
+        resetPrizeManualMode();
         const { finishedGame, nextGame } = await window.ScoreDB.finishAndArchiveGame(game, note);
         currentEditingGameSnapshot = structuredClone(nextGame);
         closeRichModal();
@@ -1407,6 +1589,8 @@
   async function handleSeasonChange(seasonId) {
     await flushActiveGameSave();
     activeGameDirty = false;
+    clearCalculated();
+    resetPrizeManualMode();
     await window.ScoreDB.setActiveSeason(seasonId);
     showToast("Season switched");
   }
@@ -1489,6 +1673,8 @@
           showToast("Season updated");
         } else {
           activeGameDirty = false;
+          clearCalculated();
+          resetPrizeManualMode();
           await window.ScoreDB.createSeason(payload);
           showToast(`Created ${payload.name}`);
         }
@@ -1508,6 +1694,8 @@
         if (!ok) return;
         await withPinGuard(async () => {
           activeGameDirty = false;
+          clearCalculated();
+          resetPrizeManualMode();
           await window.ScoreDB.deleteSeason(s.id);
           closeRichModal();
           showToast("Season deleted");
@@ -1575,6 +1763,8 @@
     await withPinGuard(async () => {
       clearTimeout(saveDebounceTimer);
       activeGameDirty = false;
+      clearCalculated();
+      resetPrizeManualMode();
       const cleared = await window.ScoreDB.resetActiveGame(game);
       currentEditingGameSnapshot = structuredClone(cleared);
       switchTab("scores");
@@ -1652,6 +1842,8 @@
 
       await withPinGuard(async () => {
         activeGameDirty = false;
+        clearCalculated();
+        resetPrizeManualMode();
         const res = await window.ScoreDB.migrateLegacyData({
           importBaseline,
           importCurrentGame,
@@ -1779,6 +1971,9 @@
     switchTab,
     updScore,
     onScoreBlur,
+    togglePrizeManualMode,
+    setPrizeManualRound,
+    stepPrizeManualRound,
     addPrize,
     removePrize,
     markPaid,

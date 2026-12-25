@@ -1046,6 +1046,114 @@ tr.prize-marked .round-num {
   font-family: var(--font-display);
 }
 
+.is-hidden {
+  display: none !important;
+}
+
+.prize-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.toggle-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.toggle-control input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.toggle-track {
+  width: 38px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--surface3);
+  border: 1px solid var(--border);
+  position: relative;
+  transition: background 0.18s, border-color 0.18s;
+  flex-shrink: 0;
+}
+
+.toggle-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: transform 0.18s, background 0.18s;
+}
+
+.toggle-control input:checked + .toggle-track {
+  background: rgba(227, 189, 95, 0.25);
+  border-color: var(--accent);
+}
+
+.toggle-control input:checked + .toggle-track .toggle-thumb {
+  transform: translateX(16px);
+  background: var(--accent);
+}
+
+.toggle-control input:focus-visible + .toggle-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.toggle-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.prize-target-auto {
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: var(--accent);
+  background: rgba(227, 189, 95, 0.08);
+  border: 1px solid rgba(227, 189, 95, 0.28);
+  padding: 4px 9px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+.prize-target-manual {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prize-picker-lbl {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.prize-round-input {
+  width: 54px;
+  padding: 5px 6px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
 /* ─── Paycheck ──────────────────────────────────────────────── */
 .last-payer-row {
   display: flex;

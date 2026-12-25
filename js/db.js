@@ -645,6 +645,9 @@
   }
 
   function isCloudMode() {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("local") === "1") {
+      return false;
+    }
     const { url, key } = getSupabaseConfig();
     return Boolean(url && key && window.supabase && typeof window.supabase.createClient === "function");
   }

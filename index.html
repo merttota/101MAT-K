@@ -250,6 +250,20 @@
       <!-- Prizes -->
       <div id="tab-prizes" class="tab-content">
         <p class="section-label">Each prize deducts 100 pts &mdash; round score updates automatically</p>
+        <div class="prize-mode-bar" id="prizeModeBar">
+          <label class="toggle-control">
+            <input type="checkbox" id="prizeManualToggle" onchange="togglePrizeManualMode(this.checked)" />
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            <span class="toggle-label">Select round manually</span>
+          </label>
+          <div class="prize-target-auto" id="prizeAutoTarget">Auto &rarr; Round 1</div>
+          <div class="prize-target-manual is-hidden" id="prizeManualPicker">
+            <span class="prize-picker-lbl">Round</span>
+            <button type="button" class="hero-btn" onclick="stepPrizeManualRound(-1)" aria-label="Previous round">&minus;</button>
+            <input type="number" id="prizeManualRoundInput" class="prize-round-input" min="1" max="21" value="1" oninput="setPrizeManualRound(this.value)" />
+            <button type="button" class="hero-btn" onclick="stepPrizeManualRound(1)" aria-label="Next round">+</button>
+          </div>
+        </div>
         <div id="prizeSection"></div>
       </div>
 
@@ -276,30 +290,39 @@
         <div id="resultBody">
           <div class="result-empty">
             <span class="glyph">♥</span>
-            Enter round scores to see the breakdown.
+            Tap Calculate to compute results for this game.
           </div>
         </div>
       </div>
 
       <!-- Graphs -->
       <div id="tab-graphs" class="tab-content">
-        <div class="chart-stack">
-          <div class="chart-card">
-            <div class="chart-card-head">
-              <span>CUMULATIVE SCORE</span>
-              <button type="button" class="btn btn-xs" onclick="downloadActiveChart('analiz')">↓ PNG</button>
-            </div>
-            <canvas id="analizCanvas" width="900" height="520"></canvas>
-          </div>
-          <div class="chart-card">
-            <div class="chart-card-head">
-              <span>SCORE DIFFERENCE</span>
-              <button type="button" class="btn btn-xs" onclick="downloadActiveChart('fark')">↓ PNG</button>
-            </div>
-            <canvas id="farkCanvas" width="900" height="520"></canvas>
-          </div>
+        <div id="graphsWaiting" class="result-empty">
+          <span class="glyph">▤</span>
+          <p id="graphsWaitingText">Tap Calculate first to generate graphs for this game.</p>
+          <button type="button" class="btn btn-accent btn-sm" style="margin-top: 12px" onclick="calculateResult(true)">
+            &#9654; Calculate &amp; Show Graphs
+          </button>
         </div>
-        <p class="hint-text">Rendered live in your browser &mdash; updates automatically with every score change</p>
+        <div id="graphsContent" class="is-hidden">
+          <div class="chart-stack">
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <span>CUMULATIVE SCORE</span>
+                <button type="button" class="btn btn-xs" onclick="downloadActiveChart('analiz')">↓ PNG</button>
+              </div>
+              <canvas id="analizCanvas" width="900" height="520"></canvas>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <span>SCORE DIFFERENCE</span>
+                <button type="button" class="btn btn-xs" onclick="downloadActiveChart('fark')">↓ PNG</button>
+              </div>
+              <canvas id="farkCanvas" width="900" height="520"></canvas>
+            </div>
+          </div>
+          <p class="hint-text">Rendered in your browser &mdash; updates when you tap Calculate</p>
+        </div>
       </div>
 
       <!-- History -->

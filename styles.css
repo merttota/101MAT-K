@@ -950,6 +950,287 @@ tr.prize-marked .round-num {
   color: var(--accent);
 }
 
+tr.row-active td {
+  background: rgba(227, 189, 95, 0.05);
+}
+
+tr.row-active .round-num {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.score-cell {
+  min-width: 84px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface2);
+  border: 1.5px solid var(--border-soft);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 14.5px;
+  font-weight: 500;
+  cursor: pointer;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.14s, background 0.14s, transform 0.06s;
+  touch-action: manipulation;
+}
+
+.score-cell:hover {
+  border-color: var(--muted-dim);
+}
+
+.score-cell:active {
+  transform: scale(0.96);
+}
+
+.score-cell.is-empty {
+  color: var(--muted-dim);
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--border);
+  border-radius: 0;
+}
+
+.score-cell.is-neg {
+  color: var(--accent2);
+}
+
+.score-cell.is-active {
+  border-color: var(--accent);
+  background: rgba(227, 189, 95, 0.14);
+  color: var(--text);
+  border-radius: 8px;
+  box-shadow: 0 0 0 2px rgba(227, 189, 95, 0.18);
+}
+
+.score-cell .cell-prize-pip {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 9px;
+  color: var(--accent);
+  line-height: 1;
+}
+
+/* ─── Built-in Score Numpad Drawer ──────────────────────────── */
+body.pad-open {
+  padding-bottom: 360px;
+}
+
+body.pad-open .toast {
+  bottom: 345px;
+}
+
+.score-pad {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 150;
+  background: #14261d;
+  border-top: 1.5px solid rgba(227, 189, 95, 0.45);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  transform: translateY(110%);
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.score-pad.open {
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.pad-inner {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.pad-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pad-context {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pad-round-pill {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(227, 189, 95, 0.12);
+  border: 1px solid rgba(227, 189, 95, 0.35);
+  border-radius: 99px;
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+
+.pad-team-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pad-team-name.t1 {
+  color: var(--accent);
+}
+
+.pad-team-name.t2 {
+  color: var(--accent2);
+}
+
+.pad-prize-pill {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: rgba(227, 189, 95, 0.14);
+  border: 1px solid rgba(227, 189, 95, 0.4);
+  border-radius: 99px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.pad-display {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 8px 0;
+  min-height: 42px;
+  font-family: var(--mono);
+}
+
+.pad-expr {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-x: auto;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.pad-placeholder {
+  color: var(--muted-dim);
+}
+
+.pad-preview {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-left: 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pad-chips {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.pad-chip {
+  padding: 7px 2px;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.06s, background 0.12s;
+  white-space: nowrap;
+}
+
+.pad-chip:active {
+  transform: scale(0.95);
+}
+
+.pad-chip.neg {
+  color: var(--accent2);
+  border-color: rgba(111, 176, 155, 0.35);
+  background: rgba(111, 176, 155, 0.08);
+}
+
+.pad-chip.pos {
+  color: #f0b984;
+  border-color: rgba(177, 122, 66, 0.4);
+  background: rgba(177, 122, 66, 0.1);
+}
+
+.pad-chip.prize {
+  color: var(--accent);
+  border-color: rgba(227, 189, 95, 0.45);
+  background: rgba(227, 189, 95, 0.12);
+}
+
+.pad-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.pad-key {
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.06s, background 0.12s;
+}
+
+.pad-key:active {
+  transform: scale(0.95);
+  background: var(--surface3);
+}
+
+.pad-key.op {
+  background: var(--surface3);
+  color: var(--accent);
+  border-color: var(--border);
+}
+
+.pad-key.subtle {
+  background: rgba(194, 83, 106, 0.12);
+  color: var(--danger);
+  border-color: rgba(194, 83, 106, 0.3);
+  font-size: 15px;
+}
+
+.pad-key.next {
+  background: var(--accent);
+  color: #221a06;
+  border-color: var(--accent);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 700;
+}
+
 .hint-text {
   font-size: 12px;
   color: var(--muted-dim);

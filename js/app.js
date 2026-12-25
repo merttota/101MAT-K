@@ -15,6 +15,35 @@
   let calculatedSignature = null;
   let prizeManualMode = false;
   let prizeManualRound = null;
+  let padState = { open: false, roundIdx: 0, team: 1, expr: "", replaceOnDigit: false };
+
+  // Pure expression parser supporting signed numbers with + / - (no eval)
+  function evalScoreExpr(exprStr) {
+    const raw = String(exprStr ?? "").trim();
+    if (raw === "" || raw === "+" || raw === "-") {
+      return { empty: true, hasOp: false, value: null };
+    }
+    if (!/^[\d.\s+\-]+$/.test(raw)) {
+      return { empty: true, hasOp: false, value: null };
+    }
+    // Strip trailing incomplete operator so "45 +" previews/commits 45
+    const cleaned = raw.replace(/[+\-]\s*$/, "").trim();
+    if (cleaned === "" || cleaned === "+" || cleaned === "-") {
+      return { empty: true, hasOp: false, value: null };
+    }
+    const terms = cleaned.match(/[+-]?\s*\d+(?:\.\d+)?/g);
+    if (!terms || terms.length === 0) {
+      return { empty: true, hasOp: false, value: null };
+    }
+    let sum = 0;
+    for (const t of terms) {
+      const n = Number(t.replace(/\s+/g, ""));
+      if (!Number.isFinite(n)) continue;
+      sum += n;
+    }
+    const rounded = Math.round(sum * 100) / 100;
+    return { empty: false, hasOp: terms.length > 1, value: rounded };
+  }
 
   function gameScoreSignature(game) {
     if (!game) return "";
@@ -473,6 +502,23 @@
     }
   }
 
+  function getCellPrizeCount(game, roundNum, team) {
+    return (game?.prizes || []).filter((p) => p.round === roundNum && p.team === team).length;
+  }
+
+  function renderSingleScoreCell(game, idx, team) {
+    const btn = document.getElementById(`cell_${team}_${idx}`);
+    if (!btn) return;
+    const val = team === 1 ? game.s1[idx] : game.s2[idx];
+    const hasPrize = getCellPrizeCount(game, idx + 1, team) > 0;
+    const isActive = padState.open && padState.roundIdx === idx && padState.team === team;
+
+    btn.classList.toggle("is-empty", val === null);
+    btn.classList.toggle("is-neg", val !== null && val < 0);
+    btn.classList.toggle("is-active", isActive);
+    btn.innerHTML = `${val === null ? "—" : esc(fmtNum(val))}${hasPrize ? '<span class="cell-prize-pip">♦</span>' : ""}`;
+  }
+
   function renderScores(game, preserveFocus) {
     document.getElementById("gameTitleDisplay").textContent = game.title;
     document.getElementById("th1").textContent = game.team1;
@@ -480,18 +526,20 @@
     updateLiveTotalsBadge(game);
 
     const tb = document.getElementById("scoreBody");
-    const activeId = preserveFocus && document.activeElement ? document.activeElement.id : null;
     const existingRows = tb.querySelectorAll("tr").length;
 
-    // Fast in-place update when row count matches and we want to preserve focus
+    // Fast in-place update on Realtime refresh while preserving active pad cell display
     if (preserveFocus && existingRows === game.rounds) {
       for (let i = 0; i < game.rounds; i++) {
-        const inp1 = document.getElementById(`s1_${i}`);
-        const inp2 = document.getElementById(`s2_${i}`);
-        if (inp1 && inp1.id !== activeId) inp1.value = game.s1[i] === null ? "" : String(game.s1[i]);
-        if (inp2 && inp2.id !== activeId) inp2.value = game.s2[i] === null ? "" : String(game.s2[i]);
+        if (!(padState.open && padState.roundIdx === i && padState.team === 1)) {
+          renderSingleScoreCell(game, i, 1);
+        }
+        if (!(padState.open && padState.roundIdx === i && padState.team === 2)) {
+          renderSingleScoreCell(game, i, 2);
+        }
       }
       refreshPrizeMarkers(game);
+      if (padState.open) renderPadUI();
       return;
     }
 
@@ -500,17 +548,26 @@
     for (let i = 0; i < game.rounds; i++) {
       const r = i + 1;
       const hp = game.prizes.some((p) => p.round === r);
+      const isRowActive = padState.open && padState.roundIdx === i;
       const tr = document.createElement("tr");
       if (hp) tr.classList.add("prize-marked");
-      const v1 = game.s1[i] === null ? "" : String(game.s1[i]);
-      const v2 = game.s2[i] === null ? "" : String(game.s2[i]);
+      if (isRowActive) tr.classList.add("row-active");
+
+      const v1 = game.s1[i];
+      const v2 = game.s2[i];
+      const p1 = getCellPrizeCount(game, r, 1) > 0;
+      const p2 = getCellPrizeCount(game, r, 2) > 0;
+      const cls1 = `score-cell${v1 === null ? " is-empty" : ""}${v1 !== null && v1 < 0 ? " is-neg" : ""}${isRowActive && padState.team === 1 ? " is-active" : ""}`;
+      const cls2 = `score-cell${v2 === null ? " is-empty" : ""}${v2 !== null && v2 < 0 ? " is-neg" : ""}${isRowActive && padState.team === 2 ? " is-active" : ""}`;
+
       tr.innerHTML = `
         <td class="round-num">${r}${hp ? " 🏆" : ""}</td>
-        <td><input class="score-input" type="text" inputmode="text" placeholder="—" value="${esc(v1)}" id="s1_${i}" oninput="updScore(${i},1,this.value)" onblur="onScoreBlur(${i},1,this)"></td>
-        <td><input class="score-input" type="text" inputmode="text" placeholder="—" value="${esc(v2)}" id="s2_${i}" oninput="updScore(${i},2,this.value)" onblur="onScoreBlur(${i},2,this)"></td>`;
+        <td><button type="button" class="${cls1}" id="cell_1_${i}" onclick="openScorePad(${i},1)">${v1 === null ? "—" : esc(fmtNum(v1))}${p1 ? '<span class="cell-prize-pip">♦</span>' : ""}</button></td>
+        <td><button type="button" class="${cls2}" id="cell_2_${i}" onclick="openScorePad(${i},2)">${v2 === null ? "—" : esc(fmtNum(v2))}${p2 ? '<span class="cell-prize-pip">♦</span>' : ""}</button></td>`;
       frag.appendChild(tr);
     }
     tb.appendChild(frag);
+    if (padState.open) renderPadUI();
   }
 
   function updateLiveTotalsBadge(game) {
@@ -534,10 +591,300 @@
     for (let i = 0; i < g.rounds; i++) {
       const r = i + 1;
       const hp = g.prizes.some((p) => p.round === r);
-      const tr = document.getElementById(`s1_${i}`)?.closest("tr");
+      const tr = document.getElementById(`cell_1_${i}`)?.closest("tr");
       if (!tr) continue;
       tr.classList.toggle("prize-marked", hp);
       tr.querySelector(".round-num").textContent = r + (hp ? " 🏆" : "");
+      if (!(padState.open && padState.roundIdx === i && padState.team === 1)) {
+        renderSingleScoreCell(g, i, 1);
+      }
+      if (!(padState.open && padState.roundIdx === i && padState.team === 2)) {
+        renderSingleScoreCell(g, i, 2);
+      }
+    }
+  }
+
+  function updateScoreCellHighlight() {
+    document.querySelectorAll("#scoreBody tr.row-active").forEach((tr) => tr.classList.remove("row-active"));
+    document.querySelectorAll("#scoreBody .score-cell.is-active").forEach((btn) => btn.classList.remove("is-active"));
+    if (!padState.open) return;
+    const activeBtn = document.getElementById(`cell_${padState.team}_${padState.roundIdx}`);
+    if (activeBtn) {
+      activeBtn.classList.add("is-active");
+      activeBtn.closest("tr")?.classList.add("row-active");
+    }
+  }
+
+  function renderPadUI() {
+    const game = getGame();
+    if (!game) return;
+    const roundNum = padState.roundIdx + 1;
+    const teamName = padState.team === 1 ? game.team1 : game.team2;
+    const prizeCount = getCellPrizeCount(game, roundNum, padState.team);
+
+    const roundEl = document.getElementById("padRoundLabel");
+    const teamEl = document.getElementById("padTeamLabel");
+    const prizeBadge = document.getElementById("padPrizeBadge");
+    const exprEl = document.getElementById("padExprDisplay");
+    const previewEl = document.getElementById("padPreviewDisplay");
+
+    if (roundEl) roundEl.textContent = `R${roundNum}`;
+    if (teamEl) {
+      teamEl.textContent = teamName;
+      teamEl.className = `pad-team-name t${padState.team}`;
+    }
+    if (prizeBadge) {
+      prizeBadge.classList.toggle("is-hidden", prizeCount === 0);
+      prizeBadge.textContent = `♦ ${prizeCount}`;
+    }
+
+    const displayExpr = String(padState.expr || "").replace(/-/g, "−");
+    if (exprEl) {
+      if (!displayExpr.trim()) {
+        exprEl.innerHTML = `<span class="pad-placeholder">—</span>`;
+      } else {
+        exprEl.textContent = displayExpr;
+        exprEl.scrollLeft = exprEl.scrollWidth;
+      }
+    }
+    if (previewEl) {
+      const res = evalScoreExpr(padState.expr);
+      if (res.hasOp && !res.empty) {
+        previewEl.textContent = `= ${fmtNum(res.value)}`;
+      } else {
+        previewEl.textContent = "";
+      }
+    }
+  }
+
+  function ensurePadCellVisible(roundIdx, team) {
+    requestAnimationFrame(() => {
+      const btn = document.getElementById(`cell_${team}_${roundIdx}`);
+      const pad = document.getElementById("scorePad");
+      if (!btn || !pad) return;
+
+      const wrap = btn.closest(".score-wrap");
+      if (wrap) {
+        const wRect = wrap.getBoundingClientRect();
+        const bRect = btn.getBoundingClientRect();
+        const desiredTop = wRect.top + wRect.height / 2 - bRect.height / 2;
+        wrap.scrollTop += bRect.top - desiredTop;
+      }
+
+      // Also scroll main viewport if the cell sits below the top edge of the open numpad
+      requestAnimationFrame(() => {
+        const rect = btn.getBoundingClientRect();
+        const padTop = pad.getBoundingClientRect().top;
+        if (rect.bottom > padTop - 16) {
+          window.scrollBy({ top: rect.bottom - (padTop - 28), behavior: "smooth" });
+        } else if (rect.top < 16) {
+          window.scrollBy({ top: rect.top - 24, behavior: "smooth" });
+        }
+      });
+    });
+  }
+
+  async function openScorePad(roundIdx, team) {
+    const game = getGame();
+    if (!game) return;
+    if (padState.open && (padState.roundIdx !== roundIdx || padState.team !== team)) {
+      await flushActiveGameSave();
+    }
+    const clampedIdx = Math.max(0, Math.min(game.rounds - 1, parseInt(roundIdx, 10) || 0));
+    const t = team === 2 ? 2 : 1;
+    const currentVal = t === 1 ? game.s1[clampedIdx] : game.s2[clampedIdx];
+
+    padState = {
+      open: true,
+      roundIdx: clampedIdx,
+      team: t,
+      expr: currentVal === null ? "" : String(currentVal),
+      replaceOnDigit: currentVal !== null,
+    };
+
+    document.body.classList.add("pad-open");
+    const pad = document.getElementById("scorePad");
+    if (pad) {
+      pad.classList.add("open");
+      pad.setAttribute("aria-hidden", "false");
+    }
+
+    updateScoreCellHighlight();
+    renderPadUI();
+    ensurePadCellVisible(clampedIdx, t);
+  }
+
+  async function closeScorePad() {
+    if (!padState.open) return;
+    applyPadExprToGame(false);
+    padState.open = false;
+    padState.replaceOnDigit = false;
+    document.body.classList.remove("pad-open");
+    const pad = document.getElementById("scorePad");
+    if (pad) {
+      pad.classList.remove("open");
+      pad.setAttribute("aria-hidden", "true");
+    }
+    updateScoreCellHighlight();
+    await flushActiveGameSave();
+  }
+
+  function applyPadExprToGame(updateUi = true) {
+    const game = getGame();
+    if (!game) return;
+    const res = evalScoreExpr(padState.expr);
+    const nextVal = res.empty ? null : res.value;
+    const prevVal = padState.team === 1 ? game.s1[padState.roundIdx] : game.s2[padState.roundIdx];
+    const changed = nextVal !== prevVal;
+
+    if (changed) {
+      if (padState.team === 1) game.s1[padState.roundIdx] = nextVal;
+      else game.s2[padState.roundIdx] = nextVal;
+      currentEditingGameSnapshot = game;
+      renderSingleScoreCell(game, padState.roundIdx, padState.team);
+      updateLiveTotalsBadge(game);
+      renderPrizeControls(game);
+      updatePrizeAddButtons(game);
+      if (!isGameCalculated(game)) {
+        renderResult(game);
+        if (currentTab === "graphs") renderActiveCharts(game);
+      }
+      scheduleActiveGameSave();
+    }
+    if (updateUi) renderPadUI();
+  }
+
+  function padDigit(d) {
+    if (!padState.open) return;
+    if (padState.replaceOnDigit) {
+      padState.expr = "";
+      padState.replaceOnDigit = false;
+    }
+    // Avoid useless leading zero like "05" on the current term
+    const cur = padState.expr;
+    if (cur === "0") {
+      padState.expr = d;
+    } else if (cur === "-0") {
+      padState.expr = "-" + d;
+    } else if (/(?:[+\-]\s+)0$/.test(cur)) {
+      padState.expr = cur.slice(0, -1) + d;
+    } else {
+      padState.expr += d;
+    }
+    applyPadExprToGame();
+  }
+
+  function padOp(op) {
+    if (!padState.open) return;
+    padState.replaceOnDigit = false;
+    const e = padState.expr.trim();
+    if (e === "") {
+      if (op === "-") {
+        padState.expr = "-";
+        renderPadUI();
+      }
+      return;
+    }
+    if (e === "-") {
+      if (op === "+") {
+        padState.expr = "";
+        renderPadUI();
+      }
+      return;
+    }
+    if (/[+\-]$/.test(e)) {
+      padState.expr = e.slice(0, -1).trimEnd() + ` ${op} `;
+    } else {
+      padState.expr = `${e} ${op} `;
+    }
+    renderPadUI();
+  }
+
+  function padPreset(delta) {
+    if (!padState.open) return;
+    padState.replaceOnDigit = false;
+    const e = padState.expr.trim();
+    const signStr = delta < 0 ? "-" : "+";
+    const absStr = String(Math.abs(delta));
+    if (e === "" || e === "-") {
+      padState.expr = String(delta);
+    } else if (/[+\-]$/.test(e)) {
+      padState.expr = `${e.slice(0, -1).trimEnd()} ${signStr} ${absStr}`;
+    } else {
+      padState.expr = `${e} ${signStr} ${absStr}`;
+    }
+    applyPadExprToGame();
+  }
+
+  function padToggleSign() {
+    if (!padState.open) return;
+    padState.replaceOnDigit = false;
+    const e = padState.expr.trim();
+    if (e === "") {
+      padState.expr = "-";
+      renderPadUI();
+      return;
+    }
+    if (e === "-") {
+      padState.expr = "";
+      renderPadUI();
+      return;
+    }
+    const res = evalScoreExpr(e);
+    if (!res.empty && res.value !== null) {
+      padState.expr = String(res.value === 0 ? 0 : -res.value);
+      applyPadExprToGame();
+    }
+  }
+
+  function padBackspace() {
+    if (!padState.open) return;
+    padState.replaceOnDigit = false;
+    const trimmed = padState.expr.replace(/\s+$/, "");
+    if (!trimmed) {
+      padState.expr = "";
+    } else {
+      padState.expr = trimmed.slice(0, -1).replace(/\s+$/, "");
+    }
+    applyPadExprToGame();
+  }
+
+  function padClear() {
+    if (!padState.open) return;
+    padState.replaceOnDigit = false;
+    padState.expr = "";
+    applyPadExprToGame();
+  }
+
+  async function padNext() {
+    if (!padState.open) return;
+    applyPadExprToGame(false);
+    await flushActiveGameSave();
+    const game = getGame();
+    if (!game) return;
+    if (padState.team === 1) {
+      await openScorePad(padState.roundIdx, 2);
+    } else if (padState.roundIdx + 1 < game.rounds) {
+      await openScorePad(padState.roundIdx + 1, 1);
+    } else {
+      await closeScorePad();
+      showToast("Reached last round");
+    }
+  }
+
+  async function padAddPrize() {
+    if (!padState.open) return;
+    applyPadExprToGame(false);
+    await flushActiveGameSave();
+    const t = padState.team;
+    const r = padState.roundIdx + 1;
+    await applyPrizeToRound(t, r);
+    const updated = getGame();
+    if (updated && padState.open) {
+      const nextVal = t === 1 ? updated.s1[r - 1] : updated.s2[r - 1];
+      padState.expr = nextVal === null ? "" : String(nextVal);
+      padState.replaceOnDigit = nextVal !== null;
+      renderPadUI();
     }
   }
 
@@ -548,41 +895,6 @@
     const n = Number(t);
     if (!Number.isFinite(n)) return { valid: false, partial: false };
     return { valid: true, value: n };
-  }
-
-  function updScore(i, team, raw) {
-    const game = getGame();
-    if (!game) return;
-    const parsed = parseScoreText(raw);
-    if (!parsed.valid) return; // Wait until user finishes typing "-100"
-    if (team === 1) game.s1[i] = parsed.value;
-    else game.s2[i] = parsed.value;
-    currentEditingGameSnapshot = game;
-    updateLiveTotalsBadge(game);
-    renderPrizeControls(game);
-    updatePrizeAddButtons(game);
-    if (!isGameCalculated(game)) {
-      renderResult(game);
-      if (currentTab === "graphs") renderActiveCharts(game);
-    }
-    scheduleActiveGameSave();
-  }
-
-  async function onScoreBlur(i, team, inputEl) {
-    const game = getGame();
-    if (!game) return;
-    const parsed = parseScoreText(inputEl.value);
-    if (!parsed.valid) {
-      // Normalize incomplete "-" or garbage back to current stored value (or blank)
-      const fallback = team === 1 ? game.s1[i] : game.s2[i];
-      inputEl.value = fallback === null ? "" : String(fallback);
-    }
-    await flushActiveGameSave();
-    updateLiveTotalsBadge(game);
-    renderPrizeControls(game);
-    updatePrizeAddButtons(game);
-    renderResult(game);
-    if (currentTab === "graphs") renderActiveCharts(game);
   }
 
   // ─── Prizes ───────────────────────────────────────────────────────────────
@@ -697,6 +1009,25 @@
     </div>`;
   }
 
+  async function applyPrizeToRound(team, roundNum) {
+    const game = getGame();
+    if (!game) return;
+    const maxR = Math.max(1, game.rounds || 1);
+    const r = Math.max(1, Math.min(maxR, parseInt(roundNum, 10) || 1));
+
+    await withPinGuard(async () => {
+      const next = structuredClone(game);
+      next.prizes.push({ team, round: r, pts: 100, id: Date.now() + Math.floor(Math.random() * 1000) });
+      if (team === 1) next.s1[r - 1] = (next.s1[r - 1] ?? 0) - 100;
+      else next.s2[r - 1] = (next.s2[r - 1] ?? 0) - 100;
+      currentEditingGameSnapshot = next;
+      activeGameDirty = false;
+      await window.ScoreDB.saveActiveGame(next);
+      renderAll({ preserveFocus: false });
+      showToast(`Prize added — Round ${r} (−100)`);
+    });
+  }
+
   async function addPrize(team) {
     await flushActiveGameSave();
     const game = getGame();
@@ -715,17 +1046,7 @@
       r = getLastScoredRound(game);
     }
 
-    await withPinGuard(async () => {
-      const next = structuredClone(game);
-      next.prizes.push({ team, round: r, pts: 100, id: Date.now() + Math.floor(Math.random() * 1000) });
-      if (team === 1) next.s1[r - 1] = (next.s1[r - 1] ?? 0) - 100;
-      else next.s2[r - 1] = (next.s2[r - 1] ?? 0) - 100;
-      currentEditingGameSnapshot = next;
-      activeGameDirty = false;
-      await window.ScoreDB.saveActiveGame(next);
-      renderAll({ preserveFocus: false });
-      showToast(`Prize added — Round ${r} (−100)`);
-    });
+    await applyPrizeToRound(team, r);
   }
 
   async function removePrize(idStr) {
@@ -1540,6 +1861,7 @@
 
   // ─── Finish & Archive Game ────────────────────────────────────────────────
   async function openFinishGameModal() {
+    await closeScorePad();
     await flushActiveGameSave();
     const game = getGame();
     if (!game) return;
@@ -1587,6 +1909,7 @@
 
   // ─── Season Switcher & Modal ──────────────────────────────────────────────
   async function handleSeasonChange(seasonId) {
+    await closeScorePad();
     await flushActiveGameSave();
     activeGameDirty = false;
     clearCalculated();
@@ -1607,6 +1930,7 @@
   }
 
   function openSeasonModal(isEdit) {
+    closeScorePad();
     const snap = window.ScoreDB.getStateSnapshot();
     const s = isEdit
       ? window.ScoreDB.getActiveSeason()
@@ -1750,6 +2074,7 @@
 
   // ─── Reset Active Game Scores ─────────────────────────────────────────────
   async function resetGame() {
+    await closeScorePad();
     const game = getGame();
     if (!game) return;
     const ok = await modal({
@@ -1774,6 +2099,7 @@
 
   // ─── Legacy localStorage Migration Modal ──────────────────────────────────
   function openMigrationModal() {
+    closeScorePad();
     const legacy = calc.parseLegacyLocalData();
     if (!legacy) {
       showToast("No legacy data found");
@@ -1866,8 +2192,9 @@
   // ─── Tabs ─────────────────────────────────────────────────────────────────
   const TAB_MAP = ["scores", "prizes", "paycheck", "result", "graphs", "history", "stats"];
   async function switchTab(id) {
-    if (currentTab === "scores" && id !== "scores" && activeGameDirty) {
-      await flushActiveGameSave();
+    if (currentTab === "scores" && id !== "scores") {
+      if (padState.open) await closeScorePad();
+      else if (activeGameDirty) await flushActiveGameSave();
     }
     currentTab = id;
     document.querySelectorAll(".tab").forEach((t, idx) => t.classList.toggle("active", TAB_MAP[idx] === id));
@@ -1969,8 +2296,16 @@
     manualRefreshCloud,
     applySettings,
     switchTab,
-    updScore,
-    onScoreBlur,
+    openScorePad,
+    closeScorePad,
+    padDigit,
+    padOp,
+    padPreset,
+    padToggleSign,
+    padBackspace,
+    padClear,
+    padNext,
+    padAddPrize,
     togglePrizeManualMode,
     setPrizeManualRound,
     stepPrizeManualRound,
@@ -2000,6 +2335,34 @@
     shareActiveWhatsApp,
     shareGameWhatsAppById,
     closeRichModal,
+  });
+
+  // Desktop keyboard shortcuts while the Score Numpad is open
+  document.addEventListener("keydown", (e) => {
+    if (!padState.open) return;
+    const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+    if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      padDigit(e.key);
+    } else if (e.key === "+" || e.key === "-") {
+      e.preventDefault();
+      padOp(e.key);
+    } else if (e.key === "Backspace") {
+      e.preventDefault();
+      padBackspace();
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      padClear();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      padNext();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeScorePad();
+    }
   });
 
   // ─── Boot ─────────────────────────────────────────────────────────────────

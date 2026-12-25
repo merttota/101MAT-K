@@ -243,7 +243,7 @@
           </table>
         </div>
         <p class="hint-text">
-          Unplayed rounds stay blank &mdash; negative values supported &mdash; prizes highlighted 🏆
+          Tap any cell for quick numpad &mdash; supports + / &minus; math &amp; instant prizes 🏆
         </p>
       </div>
 
@@ -382,6 +382,55 @@
           <button type="button" class="modal-close" onclick="closeRichModal()" aria-label="Close modal">&#10005;</button>
         </div>
         <div id="richModalContent"></div>
+      </div>
+    </div>
+
+    <!-- Built-in Score Numpad Drawer -->
+    <div class="score-pad" id="scorePad" aria-hidden="true">
+      <div class="pad-inner">
+        <div class="pad-head">
+          <div class="pad-context">
+            <span class="pad-round-pill" id="padRoundLabel">R1</span>
+            <span class="pad-team-name" id="padTeamLabel">Team 1</span>
+            <span class="pad-prize-pill is-hidden" id="padPrizeBadge">♦ 1</span>
+          </div>
+          <button type="button" class="btn btn-xs" onclick="closeScorePad()">&#10003; Done</button>
+        </div>
+
+        <div class="pad-display">
+          <div class="pad-expr" id="padExprDisplay"><span class="pad-placeholder">—</span></div>
+          <div class="pad-preview" id="padPreviewDisplay"></div>
+        </div>
+
+        <div class="pad-chips">
+          <button type="button" class="pad-chip neg" onclick="padPreset(-200)">&minus;200</button>
+          <button type="button" class="pad-chip neg" onclick="padPreset(-100)">&minus;100</button>
+          <button type="button" class="pad-chip pos" onclick="padPreset(100)">+100</button>
+          <button type="button" class="pad-chip pos" onclick="padPreset(200)">+200</button>
+          <button type="button" class="pad-chip prize" onclick="padAddPrize()">🏆 &minus;100</button>
+        </div>
+
+        <div class="pad-grid">
+          <button type="button" class="pad-key" onclick="padDigit('7')">7</button>
+          <button type="button" class="pad-key" onclick="padDigit('8')">8</button>
+          <button type="button" class="pad-key" onclick="padDigit('9')">9</button>
+          <button type="button" class="pad-key op" onclick="padBackspace()" aria-label="Backspace">&#9003;</button>
+
+          <button type="button" class="pad-key" onclick="padDigit('4')">4</button>
+          <button type="button" class="pad-key" onclick="padDigit('5')">5</button>
+          <button type="button" class="pad-key" onclick="padDigit('6')">6</button>
+          <button type="button" class="pad-key op" onclick="padOp('+')">+</button>
+
+          <button type="button" class="pad-key" onclick="padDigit('1')">1</button>
+          <button type="button" class="pad-key" onclick="padDigit('2')">2</button>
+          <button type="button" class="pad-key" onclick="padDigit('3')">3</button>
+          <button type="button" class="pad-key op" onclick="padOp('-')">&minus;</button>
+
+          <button type="button" class="pad-key subtle" onclick="padClear()">C</button>
+          <button type="button" class="pad-key" onclick="padDigit('0')">0</button>
+          <button type="button" class="pad-key op" onclick="padToggleSign()">&plusmn;</button>
+          <button type="button" class="pad-key next" onclick="padNext()">Next &rarr;</button>
+        </div>
       </div>
     </div>
 
